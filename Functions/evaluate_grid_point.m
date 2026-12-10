@@ -23,7 +23,7 @@ function results = evaluate_grid_point(theta, seed, conds_to_evaluate, pos, pos_
         end
         
         % Run base model simulation
-        R = red_izh_catalogo_permutado(p);
+        R = red_izh(p);
         
         % Extract spikes exactly as the original Spanish version to prevent Bruno algorithm crash
         spks = sortrows([double(R.spikeNeuron(:)), double(R.spikeTimes(:)) / 1000], [1 2]);
@@ -71,7 +71,7 @@ function results = evaluate_grid_point(theta, seed, conds_to_evaluate, pos, pos_
                 spks_class = spks;
             else
                 p.T = cfg.model.T_ms;
-                R_ext = red_izh_catalogo_permutado(p);
+                R_ext = red_izh(p);
                 spks_class = sortrows([double(R_ext.spikeNeuron(:)), double(R_ext.spikeTimes(:)) / 1000], [1 2]);
             end
             

@@ -22,15 +22,14 @@ if isempty(project_folder), project_folder = pwd; end
 % Add required paths
 addpath(project_folder, '-begin');
 if isfolder(fullfile(project_folder, 'Functions')), addpath(fullfile(project_folder, 'Functions'), '-end'); end
-if isfolder(fullfile(project_folder, 'Functions2')), addpath(fullfile(project_folder, 'Functions2'), '-end'); end
 
 heterogeneity_seeds = 9;
-permutation_seeds = 1:62;
+permutation_seeds = 1:2;
 data_folder = fullfile(project_folder);
 positions_file = ""; % Leave empty to auto-detect from experimental data
 
 % Initialize output folders
-output_folder = fullfile(project_folder, 'Grid_Results');
+output_folder = fullfile(project_folder, 'Grid_Results2');
 models_folder = fullfile(output_folder, 'Models');
 checkpoints_folder = fullfile(output_folder, 'Checkpoints');
 if ~isfolder(output_folder), mkdir(output_folder); end
@@ -61,7 +60,7 @@ for seed_2 = 1:numel(permutation_seeds)
     cfg.grid.d_E = 0.50:0.5:3;   
     
     cfg.search.parfor_batch_size = 15; 
-    cfg.search.max_grid_evaluations = 500; % Exploration limit
+    cfg.search.max_grid_evaluations = 60; % Exploration limit
     
     %% 3. SEQUENTIAL FILTER TOLERANCES (FREQUENCY ONLY)
     cfg.filters.rel_freq_tolerance = 0.35;
@@ -297,17 +296,19 @@ for seed_2 = 1:numel(permutation_seeds)
         spks_1 = spks_conds{1}; spks_2 = spks_conds{2}; spks_3 = spks_conds{3}; spks_4 = spks_conds{4}; 
         p_1 = p_conds{1}; p_2 = p_conds{2}; p_3 = p_conds{3}; p_4 = p_conds{4}; 
         
-        % Extract connectivity matrices from first valid R
-        valid_Rs = find(~cellfun(@isempty, R_conds));
+        % Extract connectivity matrices from first valid R (check field 'A', not just isempty)
+        valid_Rs = find(cellfun(@(s) isstruct(s) && isfield(s, 'A'), R_conds));
         if ~isempty(valid_Rs)
             base_R = R_conds{valid_Rs(1)};
             A = base_R.A; tipoNeurona = base_R.tipoNeurona; idxE = base_R.idxE; idxI = base_R.idxI;
             esE = base_R.esE; esI = base_R.esI; tipoCatalogo = base_R.tipoCatalogo;
             idxE_catalogo = base_R.idxE_catalogo; idxI_catalogo = base_R.idxI_catalogo;
             catalogoEnPosicion = base_R.catalogoEnPosicion; posicionPorCatalogo = base_R.posicionPorCatalogo;
+            condicion_pesos_principal = valid_Rs(1);
         else
             A=[]; tipoNeurona=[]; idxE=[]; idxI=[]; esE=[]; esI=[]; tipoCatalogo=[]; 
             idxE_catalogo=[]; idxI_catalogo=[]; catalogoEnPosicion=[]; posicionPorCatalogo=[];
+            condicion_pesos_principal = NaN;
         end
         
         W_condiciones = cell(1,4); WE_condiciones = cell(1,4); WI_condiciones = cell(1,4);
@@ -320,11 +321,24 @@ for seed_2 = 1:numel(permutation_seeds)
         WE_1 = WE_condiciones{1}; WE_2 = WE_condiciones{2}; WE_3 = WE_condiciones{3}; WE_4 = WE_condiciones{4};
         WI_1 = WI_condiciones{1}; WI_2 = WI_condiciones{2}; WI_3 = WI_condiciones{3}; WI_4 = WI_condiciones{4};
         
-        condicion_pesos_principal = valid_Rs(1);
-        W = W_condiciones{condicion_pesos_principal}; 
-        WE = WE_condiciones{condicion_pesos_principal}; 
-        WI = WI_condiciones{condicion_pesos_principal};
-        
+        if ~isnan(condicion_pesos_principal)
+            W = W_condiciones{condicion_pesos_principal}; 
+            WE = WE_condiciones{condicion_pesos_principal}; 
+            WI = WI_condiciones{condicion_pesos_principal};
+        else
+            W = []; WE = []; WI = [];
+        end
+
+        if ~isempty(valid_Rs)
+            condicion_pesos_principal = valid_Rs(1);
+            W  = W_condiciones{condicion_pesos_principal}; 
+            WE = WE_condiciones{condicion_pesos_principal}; 
+            WI = WI_condiciones{condicion_pesos_principal};
+        else
+            condicion_pesos_principal = NaN;
+            W = []; WE = []; WI = [];
+        end
+
         % Structure arrays for MAT file
         combinaciones_completas = [best_T.J_E, best_T.J_I, best_T.a_E, best_T.b_E, best_T.d_E]; 
         combinaciones = combinaciones_completas(:, 3:5); 
@@ -333,7 +347,7 @@ for seed_2 = 1:numel(permutation_seeds)
         T_combinaciones = array2table(combinaciones_completas, 'VariableNames', cellstr(nombres_parametros)); 
         T_combinaciones = addvars(T_combinaciones, (1:4).', 'Before', 1, 'NewVariableNames', 'Grabacion');
             
-        modelo = struct('version', cfg.version, 'funcion_modelo', 'red_izh_catalogo_permutado', ...
+        modelo = struct('funcion_modelo', 'red_izh', ...
             'tipo_seed_optimizada', 'catalogo_heterogeneidad', 'semilla_identidad', seed, ...
             'semilla_catalogo', seed, 'semilla_permutacion', cfg.model.seed_permutation, ...
             'semilla_conectividad', cfg.model.seed_connectivity, 'semilla_dinamica', cfg.model.seed_dynamics, ...
@@ -350,7 +364,7 @@ for seed_2 = 1:numel(permutation_seeds)
         objetivos_experimentales = targets; rutas_datos_experimentales = []; 
         semilla_catalogo = seed; semilla_permutacion = cfg.model.seed_permutation; semilla_identidad = seed; 
         fecha_optimizacion = datetime('now'); fuente_posiciones = char(positions_file); 
-        version_optimizador = cfg.version; tipos = cfg.classification.types;
+        tipos = cfg.classification.types;
         
         % Rename for output matching 
         T_mejores = best_T; 
@@ -373,7 +387,7 @@ for seed_2 = 1:numel(permutation_seeds)
             'conteos_neuronales_condiciones', 'frecuencia_neuronal_hz_condiciones', 'historiales', ...
             'T_mejores', 'conteos_clasificacion', 'porcentajes_modelo', 'objetivos_experimentales', ...
             'rutas_datos_experimentales', 'estado_final', 'cfg', 'semilla_identidad', 'semilla_catalogo', ...
-            'semilla_permutacion', 'fecha_optimizacion', 'fuente_posiciones', 'version_optimizador', ...
+            'semilla_permutacion', 'fecha_optimizacion', 'fuente_posiciones', ...
             'tipos', 'modelo', 'combinaciones', 'combinaciones_completas', 'T_combinaciones', ...
             'nombres_parametros', 'condicion_pesos_principal', '-v7.3');
             
